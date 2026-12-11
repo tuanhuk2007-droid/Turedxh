@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Мопс на Скейте — Полная версия</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body {
+    background: #12141d;
+    color: #fff;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+  }
+  #game-container {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  /* Верхняя панель HUD */
+  #hud {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .hud-box {
+    background: rgba(15, 20, 35, 0.82);
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    border-radius: 14px;
+    padding: 10px 16px;
+    backdrop-filter: blur(6px);
+    pointer-events: auto;
+  }
+  .stat-row { display: flex; gap: 18px; align-items: center; font-size: 16px; font-weight: bold; }
+  .stat-val { color: #ffd166; font-size: 19px; }
+  .speed-val { color: #06d6a0; }
+  .trick-val { color: #ef476f; }
+  
+  .top-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  button {
+    background: linear-gradient(135deg, #3a86ff, #2667ff);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+    transition: transform 0.1s, filter 0.15s;
+  }
+  button:active { transform: scale(0.95); }
+  button.stream-btn { background: linear-gradient(135deg, #ff0055, #cc0044); }
+  button.stream-btn.live { animation: pulse 1.2s infinite; }
+  button.shop-btn { background: linear-gradient(135deg, #f77f00, #d62828); }
+  button.ach-btn { background: linear-gradient(135deg, #8338ec, #5e2ca5); }
+
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(255, 0, 85, 0.7); }
+    70% { box-shadow: 0 0 0 12px rgba(255, 0, 85, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(255, 0, 85, 0); }
+  }
+
+  /* Оверлей стрима */
+  #stream-overlay {
+    position: absolute;
+    top: 75px;
+    left: 12px;
+    width: 240px;
+    background: rgba(10, 10, 18, 0.85);
+    border: 2px solid #ff0055;
+    border-radius: 12px;
+    padding: 10px;
+    display: none;
+    z-index: 9;
+    pointer-events: none;
+  }
+  .live-badge {
+    display: inline-block;
+    background: #ff0055;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 900;
+    padding: 2px 6px;
+    border-radius: 4px;
+    margin-right: 6px;
+  }
+  #stream-chat {
+    margin-top: 8px;
+    font-size: 12px;
+    max-height: 90px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #e0e0e0;
+  }
+
+  /* Уведомления о достижениях и трюках */
+  #toast-area {
+    position: absolute;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .toast {
+    background: rgba(20, 25, 45, 0.95);
+    border: 2px solid #ffd166;
+    color: #fff;
+    padding: 10px 20px;
+    border-radius: 20px;
+    font-weight: bold;
+    font-size: 15px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+    animation: fadeUp 2.5s forwards;
+  }
+  @keyframes fadeUp {
+    0% { opacity: 0; transform: translateY(15px); }
+    15% { opacity: 1; transform: translateY(0); }
+    80% { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(-20px); }
+  }
+
+  /* Нижнее управление для телефона и мыши */
+  #controls {
+    position: absolute;
+    bottom: 18px;
+    left: 18px;
+    right: 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .ctrl-group { display: flex; gap: 10px; pointer-events: auto; }
+  .ctrl-btn {
+    padding: 16px 20px;
+    font-size: 16px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.16);
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    backdrop-filter: blur(6px);
+  }
+  .ctrl-btn.turbo { background: rgba(6, 214, 160, 0.35); border-color: #06d6a0; }
+  .ctrl-btn.trick { background: rgba(239, 71, 111, 0.4); border-color: #ef476f; }
+  .ctrl-btn.train { background: rgba(255, 209, 102, 0.4); border-color: #ffd166; display: none; }
+
+  /* Модальные окна (Магазин / Достижения) */
+  .modal {
+    position: absolute;
+    inset: 0;
+    background: rgba(8, 10, 18, 0.88);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 50;
+    padding: 20px;
+  }
+  .modal-content {
+    background: #1b2032;
+    border: 2px solid #3a86ff;
+    border-radius: 18px;
+    width: 100%;
+    max-width: 680px;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-header {
+    padding: 16px 20px;
+    background: #131726;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+  }
+  .modal-body {
+    padding: 16px 20px;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    background: #252b42;
+    border: 2px solid rgba(255,255,255,0.1);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card.unlocked { border-color: #06d6a0; background: #1e3336; }
+  .card h4 { font-size: 15px; color: #ffd166; }
+  .card p { font-size: 12px; color: #ccc; }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="hud">
+    <div class="hud-box">
+      <div class="stat-row">
+        <div>Очки: <span id="score-el" class="stat-val">0</span></div>
+        <div>Монеты: <span id="coins-el" class="stat-val">0</span></div>
+        <div>Трюки: <span id="tricks-el" class="trick-val">0</span></div>
+        <div>Скорость: <span id="speed-el" class="speed-val">40</span> км/ч</div>
+      </div>
+    </div>
+
+    <div class="top-buttons">
+      <button id="btn-stream" class="stream-btn" onclick="toggleStream()">🔴 Начать стрим</button>
+      <button class="shop-btn" onclick="openModal('shop-modal')">🛒 Магазин</button>
+      <button class="ach-btn" onclick="openModal('ach-modal')">🏆 Достижения (<span id="ach-count">0</span>/100)</button>
+    </div>
+  </div>
+
+  <div id="stream-overlay">
+    <div><span class="live-badge">LIVE</span> Зрители: <strong id="viewers-el">0</strong></div>
+    <div id="stream-chat"></div>
+  </div>
+
+  <div id="toast-area"></div>
+
+  <div id="controls">
+    <div class="ctrl-group">
+      <button class="ctrl-btn" onmousedown="jump()" ontouchstart="jump()">⬆️ Прыжок (Space)</button>
+      <button class="ctrl-btn trick" onmousedown="doTrick()" ontouchstart="doTrick()">🌀 Трюк (E)</button>
+    </div>
+    <div class="ctrl-group">
+      <button id="btn-train" class="ctrl-btn train" onclick="toggleTrainHook()">🚆 Зацепиться за поезд (F)</button>
+      <button class="ctrl-btn turbo" onmousedown="activateHyperSpeed()" ontouchstart="activateHyperSpeed()">⚡ Разгон 1 000 000</button>
+    </div>
+  </div>
+
+  <!-- Магазин -->
+  <div id="shop-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>🛒 Магазин скинов и скейтов</h3>
+        <button onclick="closeModal('shop-modal')">✖ Закрыть</button>
+      </div>
+      <div class="modal-body" id="shop-list"></div>
+    </div>
+  </div>
+
+  <!-- Достижения -->
+  <div id="ach-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>🏆 Достижения (100 шт.)</h3>
+        <button onclick="closeModal('ach-modal')">✖ Закрыть</button>
+      </div>
+      <div class="modal-body" id="ach-list"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Состояние игры с сохранением в браузере
+let state = JSON.parse(localStorage.getItem('pugSkateSave')) || {
+  score: 0,
+  coins: 50,
+  tricks: 0,
+  maxSpeedReached: 40,
+  ownedSkins: ['classic'],
+  equippedSkin: 'classic',
+  ownedBoards: ['wood'],
+  equippedBoard: 'wood',
+  unlockedAchievements: [],
+  trainHooks: 0,
+  streamTime: 0,
+  enemiesDodged: 0
+};
+
+function saveGame() {
+  localStorage.setItem('pugSkateSave', JSON.stringify(state));
+}
+
+// Скины и скейты
+const shopItems = [
+  { id: 'classic', type: 'skin', name: 'Классический мопс', desc: 'Милый бежевый мопс', price: 0, color: '#e6c280' },
+  { id: 'black', type: 'skin', name: 'Чёрный мопс', desc: 'Стильный угольный окрас', price: 150, color: '#2b2d42' },
+  { id: 'cyber', type: 'skin', name: 'Кибер-мопс', desc: 'Неоновые очки и броня', price: 500, color: '#00f5d4' },
+  { id: 'gold', type: 'skin', name: 'Золотой мопс', desc: 'Легендарный скин чемпиона', price: 1500, color: '#ffd166' },
+  { id: 'wood', type: 'board', name: 'Обычный скейт', desc: 'Надёжная доска', price: 0, color: '#b5651d' },
+  { id: 'flame', type: 'board', name: 'Огненный скейт', desc: '+20% к очкам за трюки', price: 300, color: '#ef233c' },
+  { id: 'hover', type: 'board', name: 'Ховерборд', desc: 'Парит над асфальтом', price: 1000, color: '#8338ec' }
+];
+
+// Генерация 100 достижений
+const achievements = [];
+for (let i = 1; i <= 100; i++) {
+  if (i === 50) {
+    achievements.push({ id: 50, title: 'Эль дрифто', desc: 'Сделать 50 трюков на скейте', check: () => state.tricks >= 50 });
+  } else if (i === 67) {
+Используйте код с осторожностью.
+achievements.push({ id: 67, title: '67', desc: 'Выполнить ровно или более 67 трюков', check: () => state.tricks >= 67 });
+} else if (i === 1) {
+achievements.push({ id: 1, title: 'Первый кикфлип', desc: 'Сделать первый трюк', check: () => state.tricks >= 1 });
+} else if (i === 10) {
+achievements.push({ id: 10, title: 'Зацепер', desc: 'Зацепиться за поезд', check: () => state.trainHooks >= 1 });
+} else if (i === 25) {
+achievements.push({ id: 25, title: 'Сверхзвуковой мопс', desc: 'Разогнаться до 1 000 000 км/ч', check: () => state.maxSpeedReached >= 1000000 });
+} else if (i <= 40) {
+const target = i * 500;
+achievements.push({ id: i, title: Мастер очков #${i}, desc: Набрать ${target} очков, check: () => state.score >= target });
+} else if (i <= 80) {
+const target = (i - 40) * 5;
+achievements.push({ id: i, title: Трюкач #${i}, desc: Сделать ${target} трюков, check: () => state.tricks >= target });
+} else {
+const target = (i - 80) * 100;
+achievements.push({ id: i, title: Богатый мопс #${i}, desc: Накопить ${target} монет, check: () => state.coins >= target });
+}
+}
+// Физика и объекты мира
+const groundY = () => canvas.height - 110;
+let pug = {
+x: 160,
+y: 0,
+vy: 0,
+width: 64,
+height: 54,
+grounded: true,
+rotation: 0,
+spinning: false,
+hookedToTrain: false
+};
+pug.y = groundY() - pug.height;
+let baseSpeed = 45;
+let currentSpeed = 45;
+let hyperTimer = 0;
+let isStreaming = false;
+let viewers = 0;
+let particles = [];
+let coinsArr = [];
+let enemies = [];
+let train = { active: false, x: -600, width: 520, height: 110, timer: 200 };
+let alienBoss = { x: 45, y: 0, pulse: 0 };
+function showToast(text) {
+const area = document.getElementById('toast-area');
+const el = document.createElement('div');
+el.className = 'toast';
+el.textContent = text;
+area.appendChild(el);
+setTimeout(() => el.remove(), 2500);
+}
+function checkAchievements() {
+let newlyUnlocked = false;
+achievements.forEach(a => {
+if (!state.unlockedAchievements.includes(a.id) && a.check()) {
+state.unlockedAchievements.push(a.id);
+state.coins += 25;
+showToast(🏆 Достижение: ${a.title} (+25 монет));
+newlyUnlocked = true;
+}
+});
+document.getElementById('ach-count').textContent = state.unlockedAchievements.length;
+if (newlyUnlocked) saveGame();
+}
+function jump() {
+if (pug.hookedToTrain) {
+pug.hookedToTrain = false;
+pug.vy = -15;
+showToast('Отцепился от поезда!');
+return;
+}
+if (pug.grounded) {
+pug.vy = -16;
+pug.grounded = false;
+}
+}
+function doTrick() {
+if (!pug.grounded || hyperTimer > 0 || pug.hookedToTrain) {
+pug.spinning = true;
+state.tricks++;
+const mult = state.equippedBoard === 'flame' ? 1.2 : 1;
+const pts = Math.round((isStreaming ? 250 : 120) * mult);
+state.score += pts;
+state.coins += isStreaming ? 5 : 2;
+showToast(🌀 Трюк #${state.tricks}! +${pts} очков);
+spawnParticles(pug.x + 30, pug.y + 30, '#ef476f', 12);
+checkAchievements();
+saveGame();
+} else {
+jump();
+setTimeout(doTrick, 120);
+}
+}
+function activateHyperSpeed() {
+hyperTimer = 180; // 3 секунды безумной скорости
+currentSpeed = 1000000;
+state.maxSpeedReached = 1000000;
+showToast('⚡ СКОРОСТЬ 1 000 000 КМ/Ч!');
+checkAchievements();
+}
+function toggleTrainHook() {
+if (!train.active) return;
+pug.hookedToTrain = !pug.hookedToTrain;
+if (pug.hookedToTrain) {
+state.trainHooks++;
+showToast('🚆 Зацепился за поезд! Очки х3!');
+checkAchievements();
+}
+}
+function toggleStream() {
+isStreaming = !isStreaming;
+const btn = document.getElementById('btn-stream');
+const overlay = document.getElementById('stream-overlay');
+if (isStreaming) {
+btn.textContent = '⏹ Остановить стрим';
+btn.classList.add('live');
+overlay.style.display = 'block';
+viewers = Math.floor(150 + Math.random() * 400);
+showToast('🔴 Стрим запущен! Донаты и очки удвоены!');
+} else {
+btn.textContent = '🔴 Начать стрим';
+btn.classList.remove('live');
+overlay.style.display = 'none';
+}
+}
+const chatPhrases = [
+'Мопс топ!! 🔥', 'Делай сальто!!', 'Ого скорость 1000000!',
+'Донат 50 монет на вкусняшки 🦴', 'Лучший скейтер!', 'Зацепись за поезд!'
+];
+function updateStream() {
+if (!isStreaming) return;
+if (Math.random() < 0.04) {
+viewers += Math.floor(Math.random() * 15) - 3;
+if (viewers < 50) viewers = 50;
+document.getElementById('viewers-el').textContent = viewers;
+const chat = document.getElementById('stream-chat');
+const msg = document.createElement('div');
+msg.textContent = '👤 Зритель: ' + chatPhrases[Math.floor(Math.random() * chatPhrases.length)];
+chat.appendChild(msg);
+if (chat.children.length > 4) chat.removeChild(chat.firstChild);
+if (Math.random() < 0.25) {
+state.coins += 3;
+}
+}
+}
+function spawnParticles(x, y, color, count) {
+for (let i = 0; i < count; i++) {
+particles.push({
+x, y,
+vx: (Math.random() - 0.5) * 10,
+vy: (Math.random() - 0.5) * 10,
+life: 30,
+color
+});
+}
+}
+// Управление с клавиатуры
+window.addEventListener('keydown', e => {
+if (e.code === 'Space' || e.code === 'ArrowUp') jump();
+if (e.code === 'KeyE') doTrick();
+if (e.code === 'KeyF') toggleTrainHook();
+if (e.code === 'ShiftLeft') activateHyperSpeed();
+});
+// Главный цикл
+let frame = 0;
+function update() {
+frame++;
+const gY = groundY();
+// Скорость
+if (hyperTimer > 0) {
+hyperTimer--;
+currentSpeed = 1000000;
+state.score += 50;
+if (frame % 2 === 0) spawnParticles(pug.x, pug.y + 40, '#06d6a0', 2);
+} else if (pug.hookedToTrain) {
+currentSpeed = 180;
+state.score += 15;
+} else {
+currentSpeed = baseSpeed + Math.floor(state.score / 2000);
+}
+// Физика мопса
+if (pug.hookedToTrain && train.active) {
+pug.y = gY - pug.height - 25;
+pug.vy = 0;
+pug.grounded = false;
+} else {
+pug.vy += 0.85;
+pug.y += pug.vy;
+if (pug.y >= gY - pug.height) {
+pug.y = gY - pug.height;
+pug.vy = 0;
+pug.grounded = true;
+pug.spinning = false;
+pug.rotation = 0;
+}
+}
+if (pug.spinning) {
+pug.rotation += 0.28;
+}
+// Поезд
+train.timer--;
+if (train.timer <= 0 && !train.active) {
+train.active = true;
+train.x = canvas.width + 100;
+}
+if (train.active) {
+train.x -= hyperTimer > 0 ? 35 : 9;
+const btnTrain = document.getElementById('btn-train');
+if (Math.abs(train.x - pug.x) < 350) {
+btnTrain.style.display = 'inline-block';
+} else {
+btnTrain.style.display = 'none';
+}
+if (train.x + train.width < -100) {
+train.active = false;
+pug.hookedToTrain = false;
+train.timer = 400;
+btnTrain.style.display = 'none';
+}
+}
+// Монеты
+if (frame % 45 === 0) {
+coinsArr.push({
+x: canvas.width + 40,
+y: gY - 40 - Math.random() * 120,
+r: 12
+});
+}
+coinsArr.forEach((c, idx) => {
+c.x -= hyperTimer > 0 ? 28 : 8;
+if (Math.hypot(c.x - (pug.x + 30), c.y - (pug.y + 30)) < 45) {
+state.coins += isStreaming ? 2 : 1;
+state.score += 50;
+spawnParticles(c.x, c.y, '#ffd166', 6);
+coinsArr.splice(idx, 1);
+} else if (c.x < -30) {
+coinsArr.splice(idx, 1);
+}
+});
+// Космические враги и препятствия
+if (frame % 110 === 0) {
+enemies.push({
+x: canvas.width + 50,
+y: gY - 42,
+w: 40,
+h: 42,
+type: Math.random() > 0.5 ? 'ufo' : 'cone'
+});
+}
+enemies.forEach((en, idx) => {
+en.x -= hyperTimer > 0 ? 30 : 9;
+if (
+pug.x + 12 < en.x + en.w &&
+pug.x + pug.width - 12 > en.x &&
+pug.y + 10 < en.y + en.h &&
+pug.y + pug.height > en.y
+) {
+if (hyperTimer > 0 || pug.hookedToTrain) {
+// Сбиваем врага на гиперскорости
+spawnParticles(en.x, en.y, '#ff0055', 15);
+state.score += 300;
+enemies.splice(idx, 1);
+} else {
+// Столкновение
+state.score = Math.max(0, state.score - 100);
+showToast('💥 Ой! Космическая преграда! -100 очков');
+enemies.splice(idx, 1);
+}
+} else if (en.x < -60) {
+state.enemiesDodged++;
+enemies.splice(idx, 1);
+}
+});
+// Частицы
+particles.forEach((p, idx) => {
+p.x += p.vx;
+p.y += p.vy;
+p.life--;
+if (p.life <= 0) particles.splice(idx, 1);
+});
+// Очки за дистанцию
+if (frame % 10 === 0) {
+state.score += isStreaming ? 10 : 5;
+checkAchievements();
+}
+if (frame % 180 === 0) saveGame();
+updateStream();
+// Обновление HUD
+document.getElementById('score-el').textContent = state.score.toLocaleString();
+document.getElementById('coins-el').textContent = state.coins.toLocaleString();
+document.getElementById('tricks-el').textContent = state.tricks;
+document.getElementById('speed-el').textContent = currentSpeed.toLocaleString();
+}
+function draw() {
+const w = canvas.width;
+const h = canvas.height;
+const gY = groundY();
+// Небо (ночной мегаполис)
+const grad = ctx.createLinearGradient(0, 0, 0, gY);
